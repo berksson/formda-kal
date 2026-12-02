@@ -607,9 +607,16 @@ FK.publish=async function(progress){
   const work=async()=>{while(q.length){const f=q.shift();let buf;
     try{const res=await fetch(f,{cache:'no-store'});if(!res.ok)throw 0;buf=await res.arrayBuffer()}catch(e){throw {code:'local',message:'Dosyalar okunamadı. Bu işlemi masaüstü programdan ya da yayınlanmış sayfadan yap (dosyaya çift tıklayarak açılan sürümde tarayıcı buna izin vermez).'}}
     const sha=await gitSha(buf);if(ex[f]!==sha){const body={message:'Formda Kal '+new Date().toISOString().slice(0,10),content:b64e(new Uint8Array(buf)),branch:'main'};if(ex[f])body.sha=ex[f];
-      const pr=await gh(`/repos/${login}/${repo}/contents/${f.split('/').map(encodeURIComponent).join('/')}`,{method:'PUT',body:JSON.stringify(body)});if(!pr.ok)throw ghErr(pr,f+' yüklenemedi');up++}
-    done++;progress&&progress(done,files.length)}};
-  await Promise.all([work(),work(),work()]);
+      let pr,tries=0;
+      for(;;){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),60000);
+        try{pr=await gh(`/repos/${login}/${repo}/contents/${f.split('/').map(encodeURIComponent).join('/')}`,{method:'PUT',body:JSON.stringify(body),signal:ac.signal});clearTimeout(to)}catch(e){clearTimeout(to);pr=null;if(e&&e.code==='bad_token')throw e}
+        if(pr&&pr.ok)break;
+        if(pr&&pr.status===409||pr&&pr.status===422){const g=await gh(`/repos/${login}/${repo}/contents/${f.split('/').map(encodeURIComponent).join('/')}?ref=main`);if(g.ok){const gj=await g.json();if(gj.sha===sha)break;body.sha=gj.sha}}
+        if(++tries>=4)throw ghErr(pr||{status:'zaman aşımı'},f+' yüklenemedi');
+        await new Promise(r=>setTimeout(r,1500*tries))}
+      up++}
+    done++;progress&&progress(done,files.length,f)}};
+  await Promise.all([work(),work()]);
   await gh(`/repos/${login}/${repo}/pages`,{method:'POST',body:JSON.stringify({source:{branch:'main',path:'/'}})});
   const url=`https://${login}.github.io/${repo}/`;setCfg({ghUser:login,pagesUrl:url});return {url,uploaded:up,total:files.length}};
 /* ---------- bağlantı (QR) ---------- */
@@ -676,7 +683,7 @@ FK.settings=function(){
       hint('Telefonun kamerasıyla okut, açılan sayfayı Chrome menüsünden "Uygulamayı yükle" ile ana ekrana ekle. Bu kare GitHub anahtarını ve şifreni içerir, kimseye gösterme.','margin:10px 0'),
       h('button',{class:'btn',type:'button',onclick:()=>ov.remove()},'Kapat')));document.body.append(ov)};
   const pubBtn=h('button',{class:'btn ghost',type:'button'},'Telefon sürümünü yayınla');
-  pubBtn.onclick=async()=>{if(!saveG())return;pubBtn.disabled=true;try{const r=await FK.publish((d,t)=>{gs.textContent=`Yükleniyor… ${d}/${t}`});gs.textContent=`Yayında: ${r.url}`+(r.uploaded?` (${r.uploaded} dosya güncellendi)`:' (değişiklik yok)')+'. Sayfanın açılması birkaç dakika sürebilir.'}catch(e){gs.textContent='Olmadı: '+(e&&e.message||'bilinmeyen hata')}pubBtn.disabled=false};
+  pubBtn.onclick=async()=>{if(!saveG())return;pubBtn.disabled=true;try{const r=await FK.publish((d,t,f)=>{gs.textContent=`Yükleniyor… ${d}/${t}`+(d<t?' (son: '+f+')':'')});gs.textContent=`Yayında: ${r.url}`+(r.uploaded?` (${r.uploaded} dosya güncellendi)`:' (değişiklik yok)')+'. Sayfanın açılması birkaç dakika sürebilir.'}catch(e){gs.textContent='Olmadı: '+(e&&e.message||'bilinmeyen hata')}pubBtn.disabled=false};
   gb.append(h('button',{class:'btn',type:'button',onclick:()=>{if(saveG())go(()=>FK.connect())}},'Bağlan ve eşitle'),
     h('button',{class:'btn ghost',type:'button',onclick:()=>{if(saveG())go(()=>run())}},'Şimdi eşitle'),pubBtn,
     h('button',{class:'btn ghost',type:'button',onclick:showQR},'Telefonu bağla (QR)'),
