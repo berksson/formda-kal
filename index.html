@@ -716,9 +716,11 @@ FK.settings=function(){
  header.top{margin-bottom:14px!important;gap:8px!important}
  .logoimg{height:68px!important;margin:0!important;top:0!important}
  #chipData{display:none!important}
- #hdrViews{position:static!important;transform:none!important;flex:0 0 100%;display:flex;justify-content:center;margin:0}
- #hdrViews .setseg{width:100%;grid-template-columns:repeat(3,1fr)}
- #hdrViews .setseg button{padding:8px 4px;font-size:14px;justify-content:center}
+ #hdrViews{display:none!important}
+ .stageBox .setseg{position:absolute!important;left:50%!important;top:1%!important;transform:translateX(-50%)!important;z-index:6;pointer-events:auto;display:inline-grid;grid-template-columns:repeat(3,auto);gap:0;padding:4px 6px;border-radius:999px;background:rgba(5,24,36,.82);border:1px solid rgba(53,224,255,.45);box-shadow:0 0 14px rgba(53,224,255,.2)}
+ .stageBox .setseg button{padding:6px 14px;font-size:14px;position:relative;justify-content:center}
+ .stageBox .setseg button+button::before{content:'';position:absolute;left:0;top:22%;bottom:22%;width:1px;background:rgba(53,224,255,.45)}
+ .stageBox .setseg button.on::before,.stageBox .setseg button.on+button::before{opacity:0}
  nav.dock{width:calc(100vw - 16px)!important;bottom:8px!important;padding:6px 4px!important;gap:0!important;border-radius:26px!important}
  .navbtn{padding:6px 0 5px!important;font-size:11.5px!important;white-space:nowrap;gap:2px!important;min-width:0}
  .navbtn svg{width:25px!important;height:25px!important}
@@ -1235,7 +1237,7 @@ function buildFigure(){
   F.wrap.append(h('div',{class:'setseg',role:'group','aria-label':'Görsel seti'},Object.entries(SETS).map(([k,v])=>h('button',{'data-set':k,title:v.label,onclick:async()=>{if((S.photos.set||'c')===k)return;stopAnim();S.photos={...S.photos,set:k};applySet();preload();await savePhotos();render()}},h('b',null,v.label)))));
   F.a=h('img',{class:'fimg',alt:'Vücut görünümü',draggable:false});
   F.b=h('img',{class:'fimg',alt:'',draggable:false});
-  {const hv=document.getElementById('hdrViews'),ss=F.wrap.querySelector('.setseg');if(hv&&ss)hv.replaceChildren(ss)}
+  {const hv=document.getElementById('hdrViews'),ss=F.wrap.querySelector('.setseg');if(hv&&ss&&!(window.innerWidth<=700))hv.replaceChildren(ss)}
   F.wrap.append(F.a,F.b);
 
   F.kgLab=h('div',{class:'kglab'});F.wrap.append(F.kgLab);
