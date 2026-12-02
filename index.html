@@ -586,13 +586,15 @@ function applyRemote(rem){for(let i=localStorage.length-1;i>=0;i--){const k=loca
   for(const k of Object.keys(rem.doc.data||{}))if(k.startsWith('dp:'))localStorage.setItem(k,rem.doc.data[k]);
   const s=rem.doc.settings||{};const o={};if(s.key)o.key=s.key;if(s.textModel)o.textModel=s.textModel;if(s.photoModel)o.photoModel=s.photoModel;if(Object.keys(o).length)setCfg(o);
   localStorage.setItem('dp_sync',JSON.stringify({sha:rem.sha,at:Date.now()}))}
-async function run(choice){if(!hasCreds())throw {code:'no_gh',message:'GitHub anahtarı ve eşitleme şifresi gerekli'};
+async function runCore(choice){if(!hasCreds())throw {code:'no_gh',message:'GitHub anahtarı ve eşitleme şifresi gerekli'};
   const rem=await rget(),m=meta(),mod=+localStorage.getItem('dp_mod')||0;
   if(!rem||!rem.doc){await rput();return 'pushed'}
   const rc=rem.sha!==m.sha,lc=mod>(m.at||0);
   if(choice==='local'){await rput();return 'pushed'}if(choice==='remote'){applyRemote(rem);return 'pulled'}
   if(!rc&&!lc)return 'same';if(rc&&!lc){applyRemote(rem);return 'pulled'}if(!rc&&lc){await rput();return 'pushed'}return 'conflict'}
+async function run(c){const r=await runCore(c);if(r!=='conflict')setCfg({lastSyncAt:Date.now()});return r}
 let tmr=null;const after=r=>{if(r==='pulled')location.reload();else if(r==='conflict')say('Eşitleme çakıştı. Ayarlar bölümünden hangisini tutacağını seç.')};
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.__bip=e;try{render()}catch(_){}});
 window.__sync={ok:hasCreds,run,soon(){if(!hasCreds())return;clearTimeout(tmr);tmr=setTimeout(async()=>{try{after(await run())}catch(e){}},8000)}};
 FK.connect=async()=>{const r=await gh('/user');if(!r.ok)throw ghErr(r,'Anahtar doğrulanamadı');const u=await r.json();setCfg({ghUser:u.login});return run()};
 /* ---------- telefon sürümünü yayınla ---------- */
@@ -635,78 +637,137 @@ const usage=()=>{try{return JSON.parse(localStorage.getItem('dp_usage')||'{}')}c
 const money=v=>'$'+(Math.round(v*100)/100).toFixed(2).replace('.',',');
 const fmtT=ms=>new Date(ms).toLocaleString('tr-TR',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const num0=v=>String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
-/* ---------- ayar kartları ---------- */
+/* ---------- ayarlar paneli ---------- */
+const SVGP={
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+ flame:'<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.6 1 2 1.6 2.4C10.2 8.6 10.6 5.4 12 3z"/>',
+ bot:'<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M9 16h6"/>',
+ prompt:'<path d="M5 7l5 5-5 5M12 18h7"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+ check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+ link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/>',
+ chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+ image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',
+ doc:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+ layers:'<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/>',
+ coins:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.300 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.300 8-3v-6"/>',
+ refresh:'<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
+ devices:'<rect x="2" y="5" width="14" height="10" rx="2"/><path d="M6 19h6M9 15v4"/><rect x="18" y="8" width="4" height="10" rx="1"/>',
+ phone:'<rect x="7" y="2" width="10" height="20" rx="2.500"/><path d="M11 18h2"/>',
+ qr:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M17 20h4M14 20v1"/>',
+ x:'<path d="M6 6l12 12M18 6L6 18"/>',
+ eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ eyeoff:'<path d="M3 3l18 18M10.600 6.100A9 9 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.200 3.800M6.300 7.500C3.800 9.100 2 12 2 12s4 7 10 7c1.700 0 3.200-.5 4.500-1.200"/>',
+ download:'<path d="M12 3v12M7 11l5 5 5-5M4 20h16"/>',
+ upload:'<path d="M12 17V5M7 9l5-5 5 5M4 20h16"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.01"/>',
+ cloud:'<path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.500 4.500 0 0 1-.5 9z"/>',
+ cloudok:'<path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.500 4.500 0 0 1-.5 9z"/><path d="M9.500 13l2 2 3.500-4"/>'
+};
+const ic=(k,sz)=>{sz=sz||22;const f=(window.__SIC||[]).indexOf('s_'+k)>=0;const s=h('span',{class:'dic'});s.style.cssText='display:inline-flex;width:'+sz+'px;height:'+sz+'px;flex:none';
+  s.innerHTML=f?`<img src="body/ic/s_${k}.webp" alt="" style="width:100%;height:100%;object-fit:contain">`:`<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVGP[k]||''}</svg>`;return s};
+(function(){const st=document.createElement('style');st.textContent=`
+.dash{display:flex;flex-direction:column;gap:14px}
+.drow2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px;align-items:stretch}
+.dhd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.dhd .dic{color:var(--cyan);filter:drop-shadow(0 0 6px rgba(53,224,255,.6))}
+.dhd b{font:700 19px var(--display);color:#e7f2f9}
+.dhd .vl{width:1px;height:18px;background:rgba(53,224,255,.35)}
+.dhd small{color:var(--mute);font-size:12.5px}
+.dbtn{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:12px;border:1px solid rgba(53,224,255,.45);background:rgba(53,224,255,.08);color:#d9fbff;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
+.dbtn.pri{background:linear-gradient(160deg,rgba(53,224,255,.3),rgba(53,224,255,.1));box-shadow:0 0 14px rgba(53,224,255,.25)}
+.dbtn:disabled{opacity:.5}
+.drow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pfrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:12px;align-items:end}
+.pwf{position:relative;display:block}.pwf input{width:100%;padding-right:42px}
+.pwf button{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mute);cursor:pointer;padding:4px;display:inline-flex}
+.cbox{display:flex;align-items:center;gap:10px;border:1px solid rgba(53,224,255,.35);border-radius:12px;padding:6px 12px;background:rgba(3,18,28,.6);margin:10px 0}
+.cbox .dic{color:var(--cyan)}.cbox label{color:var(--cyan);font-weight:600;white-space:nowrap;font-size:14px}
+.cbox input{flex:1;min-width:0;background:transparent!important;border:0!important;box-shadow:none!important;font:700 18px var(--display);color:var(--cyan);padding:4px 0!important}
+.ust{display:flex;gap:26px;flex-wrap:wrap;align-items:center}
+.ust>span{display:inline-flex;align-items:center;gap:8px}.ust b{font:700 21px var(--display);color:#e7f2f9}.ust small{color:var(--mute)}.ust .dic{color:var(--cyan)}
+.dtop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
+.dtop .dhd{margin:0}
+.dpill{display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border-radius:14px;border:1px solid rgba(53,224,255,.45);background:rgba(8,28,42,.7);color:#e7f2f9;cursor:pointer;text-align:left}
+.dpill b{display:block;font-size:13.5px}.dpill small{display:block;color:var(--mute);font-size:11px}
+.dpill .dic{color:var(--cyan)}
+@media (max-width:900px){.drow2{grid-template-columns:1fr}.pfrow{grid-template-columns:1fr 1fr}.pfrow>.pfsave{grid-column:1/-1}}
+@media (max-width:700px){.dhd .vl{display:none}.dhd small{flex-basis:100%}.dbtn{padding:9px 12px}.ust{gap:14px}.dtop .dpill{flex:1}}
+`;document.head.appendChild(st)})();
+const head=(k,title,sub)=>h('div',{class:'dhd'},ic(k,46),h('b',null,title),sub?h('span',{class:'vl'}):'',sub?h('small',null,sub):'');
+const dbtn=(k,txt,fn,cls)=>{const b=h('button',{class:'dbtn '+(cls||''),type:'button'},ic(k,18),txt);b.onclick=fn;return b};
+const pwField=(label,val,ph,ac)=>{const i=h('input',{type:'password',placeholder:ph||'',value:val||'',autocomplete:ac||'off','aria-label':label});const b=h('button',{type:'button','aria-label':'Göster/gizle'},ic('eye',18));b.onclick=()=>{const on=i.type==='password';i.type=on?'text':'password';b.replaceChildren(ic(on?'eyeoff':'eye',18))};return {i,node:h('label',{class:'f'},label,h('span',{class:'pwf'},i,b))}};
+const ago=ms=>{if(!ms)return 'henüz yok';const m=Math.round((Date.now()-ms)/60000);if(m<1)return 'az önce';if(m<60)return m+' dk önce';const hh=Math.round(m/60);if(hh<24)return hh+' saat önce';return Math.round(hh/24)+' gün önce'};
 FK.settings=function(){
-  const c=cfg(),u=usage();
-  const row=(...k)=>h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px'},...k);
-  const hint=(t,st)=>h('div',{class:'hint',style:st||''},t);
-  // bakiye
-  const bal=c.balance||null;const spent=bal?Math.max(0,(u.cost||0)-(bal.costAtSet||0)):0;const rem=bal?Math.max(0,bal.amount-spent):null;
-  const avg=(u.calls||0)>0?(u.cost||0)/u.calls:0;
-  const bIn=h('input',{type:'number',step:'0.01',min:'0',placeholder:'Console bakiyesi, örn. 94,16','aria-label':'Console bakiyesi'});
+  const c=cfg(),u=usage(),hint=(t,st)=>h('div',{class:'hint',style:st||''},t);
+  /* üst şerit */
+  const syncPill=h('button',{class:'dpill',type:'button'},ic(hasCreds()?'cloudok':'cloud',34),h('span',null,h('b',null,'Verileri Senkronize Et'),h('small',null,'Son senkronizasyon: '+ago(c.lastSyncAt))));
+  syncPill.onclick=async()=>{if(!hasCreds()){say('Önce eşitleme bilgilerini gir');return}try{const r=await run();if(r==='pulled'){say('Veriler alındı, yenileniyor');setTimeout(()=>location.reload(),700)}else{say(r==='conflict'?'Çakışma var, aşağıdan seç':'Eşitlendi');render()}}catch(e){say('Olmadı: '+(e&&e.message||''))}};
+  const instBtn=window.__bip?h('button',{class:'dpill',type:'button'},ic('install',34),h('span',null,h('b',null,'Uygulamayı Yükle'),h('small',null,'Formda Kal\'ı cihazına kur'))):null;
+  if(instBtn)instBtn.onclick=async()=>{try{window.__bip.prompt();await window.__bip.userChoice}catch(e){}window.__bip=null;render()};
+  const top=h('div',{class:'dtop'},h('div',{class:'dhd'},ic('gear',34),h('div',null,h('b',{style:'font-size:24px'},'Ayarlar'),h('div',null,h('small',null,'Hesap, Claude, eşitleme ve veri yönetimi ayarları')))),h('div',{class:'drow'},syncPill,instBtn||''));
+  /* profil */
+  const p=P();
+  const fld=(id,l,v,type)=>h('label',{class:'f'},l,h('input',{id:'s_'+id,type:type||'number',step:'any',value:String(v),...(type==='text'?{maxlength:'20',placeholder:'örn. Ahmet'}:{})}));
+  const sx=h('select',{id:'s_sex'},[['e','Erkek'],['k','Kadın']].map(([v,t])=>h('option',{value:v},t)));sx.value=String(p.sex);
+  const saveP=async()=>{const g=id=>document.getElementById('s_'+id).value;const n=id=>num(g(id));
+    S.profile={...S.profile,sex:g('sex'),birth:g('birth')||'1983-08-02',height:n('height')||180,nickname:g('nick').trim().slice(0,20),goalKg:n('goalKg')||80,setupDone:true};await saveProfile();toast('Ayarlar kaydedildi');render()};
+  const prof=h('div',{class:'card'},head('user','Profil','Hesap bilgilerin ve temel profil ayarların.'),
+    h('div',{class:'pfrow'},fld('nick','Takma ad',p.nickname||'','text'),h('label',{class:'f'},'Cinsiyet',sx),fld('birth','Doğum tarihi',p.birth,'date'),fld('height','Boy (cm)',p.height),fld('goalKg','Hedef kilo (kg)',p.goalKg),h('div',{class:'pfsave'},dbtn('check','Kaydet',saveP,'pri'))),
+    hint('Takma ad ana sayfada karakterin başının üstünde görünür. Yaş: '+ageOf(p)+'.','margin-top:10px'));
+  /* bakiye */
+  const bal=c.balance||null;const spent=bal?Math.max(0,(u.cost||0)-(bal.costAtSet||0)):0;const rem=bal?Math.max(0,bal.amount-spent):null;const avg=(u.calls||0)>0?(u.cost||0)/u.calls:0;
+  const bIn=h('input',{type:'number',step:'0.01',min:'0',value:bal?String(Math.round(bal.amount*100)/100):'',placeholder:'0,00','aria-label':'Console bakiyesi'});
   const bSet=()=>{const v=parseFloat(String(bIn.value).replace(',','.'));if(!(v>=0)){say('Geçerli bir tutar gir');return}setCfg({balance:{amount:v,costAtSet:u.cost||0}});say('Bakiye ayarlandı');render()};
-  const balCard=h('div',{class:'card'},h('h3',{class:'ttl'},h('span',null,ico('n_flame')),'Claude bakiyesi',h('small',{class:'tag',style:'margin-left:8px'},'tahmini')),
-    h('div',{style:'font:700 40px var(--display);margin:4px 0'},rem==null?'—':money(rem)),
-    hint(rem==null?'Console\'daki bakiyeni girersen, buradan yapılan hesapların maliyetini düşerek tahmin ederim.':`Kalan: ${money(rem)} • Harcanan: ${money(spent)}`+(avg>0&&rem!=null?` • ≈${num0(rem/avg)} hesap daha`:'')),
-    row(bIn,h('button',{class:'btn',type:'button',onclick:bSet},'Bakiyeyi ayarla')),
-    hint('Kesin tutar için Claude Console > Usage sayfasına bak. Buradaki rakam, token kullanımından hesaplanan bir tahmindir.','margin-top:8px'));
-  // claude ayarları
-  const key=h('input',{type:'password',placeholder:'sk-ant-...',value:c.key||'',autocomplete:'off','aria-label':'Claude API anahtarı'});
-  const MODELS=[['claude-haiku-5-5','Haiku 5.5 • en ucuz'],['claude-sonnet-5-5','Sonnet 5.5 • önerilen'],['claude-opus-5-5','Opus 5.5 • en pahalı']];
-  const mk=(v,d)=>{const s=h('select',null,MODELS.map(([id,t])=>h('option',{value:id},t)));s.value=v||d;return s};
+  const balCard=h('div',{class:'card'},head('flame','Claude bakiyesi',''),
+    hint('Claude (Anthropic) kullanım bakiyen ve tahmini harcaman.'),
+    h('div',{style:'display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-top:6px'},h('span',{style:'font:700 40px var(--display)'},rem==null?'—':money(rem)),rem==null?'':h('small',{class:'hint'},`Kalan: ${money(rem)} • Harcanan: ${money(spent)}`+(avg>0?` • ≈${num0(rem/avg)} hesap daha`:''))),
+    h('div',{class:'cbox'},ic('prompt',20),h('label',null,'Bakiyen (tahmini):'),bIn),
+    h('div',{class:'drow'},dbtn('gear','Bakiyeyi ayarla',bSet),hint('Kesin tutar için Claude\'un kullanım sayfasına bak. Buradaki rakam tahmindir.','flex:1;min-width:180px')));
+  /* claude ayarları */
+  const kf=pwField('API anahtarı',c.key||'','sk-ant-...');
+  const MODELS=[['claude-haiku-5-5','Haiku 5.5 • en ucuz'],['claude-sonnet-5-5','Sonnet 5.5 • önerilen'],['claude-opus-5-5','Opus 5.5 • en güçlü']];
+  const mk=(v,d)=>{const s=h('select',null,MODELS.map(([id,tx])=>h('option',{value:id},tx)));s.value=v||d;return s};
   const tm=mk(c.textModel,'claude-haiku-5-5'),pm=mk(c.photoModel,'claude-sonnet-5-5');
-  const cst=hint(c.key?'Anahtar kayıtlı.':'Anahtar girilmemiş. Girmezsen yemekler yalnızca besin tablosundan hesaplanır, fotoğraf çalışmaz.','margin-top:8px;min-height:18px');
-  const csave=()=>{setCfg({key:key.value.trim(),textModel:tm.value,photoModel:pm.value});cst.textContent='Kaydedildi.';say('Claude ayarları kaydedildi');if(window.__sync)window.__sync.soon()};
-  const ctest=async()=>{csave();cst.textContent='Deneniyor…';try{const r=await S.sample('Yalnızca "tamam" yaz.');cst.textContent='Bağlantı çalışıyor: '+r.text.slice(0,20)}catch(e){cst.textContent='Olmadı: '+(e&&e.message||e&&e.code||'bilinmeyen hata')}};
-  const claudeCard=h('div',{class:'card'},h('h3',{class:'ttl'},h('span',null,ico('n_bowl')),'Claude ayarları'),
-    h('div',{class:'fgrid',style:'grid-template-columns:repeat(auto-fit,minmax(230px,1fr))'},h('label',{class:'f',style:'grid-column:1/-1'},'API anahtarı',key),h('label',{class:'f'},'Yemek ve antrenman modeli',tm),h('label',{class:'f'},'Fotoğraf modeli',pm)),
-    row(h('button',{class:'btn',type:'button',onclick:csave},'Kaydet'),h('button',{class:'btn ghost',type:'button',onclick:ctest},'Bağlantıyı test et')),cst,
-    hint('Anahtar bu cihazda saklanır ve şifreli eşitlemeyle diğer cihazlarına geçer. console.anthropic.com > API Keys. API kullanımı üyelikten ayrı ücretlendirilir.','margin-top:8px'));
-  // kullanım
-  const usCard=h('div',{class:'card'},h('h3',{class:'ttl'},h('span',null,ico('n_trend')),'Toplam kullanım'),
-    h('div',{style:'display:flex;gap:22px;flex-wrap:wrap;align-items:center'},
-      ...[[u.calls||0,'hesap'],[u.photos||0,'fotoğraf'],[num0(u.in||0),'girdi token'],[num0(u.out||0),'çıktı token'],[money(u.cost||0),'tahmini maliyet']].map(([v,l])=>h('span',null,h('b',{style:'font:700 22px var(--display)'},String(v)),' ',h('span',{class:'hint'},l))),
-      h('button',{class:'btn ghost sm',type:'button',onclick:()=>{localStorage.removeItem('dp_usage');say('Sayaç sıfırlandı');render()}},'Sayacı sıfırla')),
-    hint('Maliyet, Anthropic\'in liste fiyatlarından (Haiku 5.5: 0,10/0,50 • Sonnet 5.5: 2/10 • Opus 5.5: 4/20 dolar, milyon token başına) hesaplanır. Bu cihaza özeldir, eşitlenmez.','margin-top:8px'));
-  // eşitleme
-  const gt=h('input',{type:'password',placeholder:'ghp_... veya github_pat_...',value:c.ghToken||'',autocomplete:'off','aria-label':'GitHub anahtarı'});
-  const sp=h('input',{type:'password',placeholder:'en az 8 karakter',value:c.syncPass||'',autocomplete:'new-password','aria-label':'Eşitleme şifresi'});
-  const gs=hint(c.lastSync?'Son eşitleme: '+c.lastSync:'',  'margin-top:10px;min-height:18px');
-  const gb=h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px'});
-  const stamp=()=>{const d=new Date();const t=d.toLocaleDateString('tr-TR',{day:'numeric',month:'short'})+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');setCfg({lastSync:t});return t};
-  const saveG=()=>{const t=gt.value.trim(),p=sp.value;if(!t){say('GitHub anahtarını gir');return false}if(p.length<8){say('Eşitleme şifresi en az 8 karakter olmalı');return false}if(t!==c.ghToken)setCfg({gistId:''});setCfg({ghToken:t,syncPass:p});return true};
+  const cst=hint(c.key?'':'Anahtar girilmemiş. Girmezsen yemekler yalnızca besin tablosundan hesaplanır, fotoğraf çalışmaz.','margin-top:10px;min-height:18px');
+  const csave=()=>{setCfg({key:kf.i.value.trim(),textModel:tm.value,photoModel:pm.value});cst.textContent='Kaydedildi.';say('Claude ayarları kaydedildi');if(window.__sync)window.__sync.soon()};
+  const ctest=async()=>{csave();cst.textContent='Deneniyor…';try{await S.sample('Yalnızca "tamam" yaz.');cst.textContent='Bağlantı çalışıyor.'}catch(e){cst.textContent='Olmadı: '+(e&&e.message||e&&e.code||'bilinmeyen hata')}};
+  const claudeCard=h('div',{class:'card'},head('bot','Claude ayarları','Claude bağlantısı ve model tercihleri.'),
+    kf.node,h('div',{class:'fgrid',style:'grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:10px'},h('label',{class:'f'},'Yemek ve antrenman modeli',tm),h('label',{class:'f'},'Fotoğraf modeli',pm)),
+    h('div',{class:'drow',style:'margin-top:12px'},dbtn('check','Kaydet',csave,'pri'),dbtn('link','Bağlantıyı test et',ctest)),cst);
+  /* kullanım */
+  const usCard=h('div',{class:'card'},head('chart','Toplam kullanım','Uygulamanın bu cihazdaki genel kullanım istatistikleri.'),
+    h('div',{class:'ust'},...[['bot',u.calls||0,'hesap'],['camera',u.photos||0,'fotoğraf'],['doc',num0(u.in||0),'girdi token'],['layers',num0(u.out||0),'çıktı token'],['coins',money(u.cost||0),'tahmini maliyet']].map(([k,v,l])=>h('span',null,ic(k,22),h('b',null,String(v)),h('small',null,l))),
+      dbtn('refresh','Sayaçları sıfırla',()=>{localStorage.removeItem('dp_usage');say('Sayaç sıfırlandı');render()})));
+  /* eşitleme */
+  const gtf=pwField('GitHub anahtarı (token)',c.ghToken||'','ghp_...');const spf=pwField('Eşitleme şifresi (en az 8 karakter)',c.syncPass||'','en az 8 karakter','new-password');
+  const gs=hint('','min-height:18px;margin-top:10px');
+  const pubInfo=hint(c.lastPublish?'Telefon sürümü en son yayınlandı: '+fmtT(c.lastPublish):'','margin-top:4px;min-height:18px');
+  if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)&&/^https?:$/.test(location.protocol)){fetch('surum.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.at)pubInfo.textContent='Bu sürüm yayınlandı: '+fmtT(j.at)}).catch(()=>{})}
+  const gb=h('div',{class:'drow',style:'margin-top:14px'});
+  const saveG=()=>{const tk=gtf.i.value.trim(),pw=spf.i.value;if(!tk){say('GitHub anahtarını gir');return false}if(pw.length<8){say('Eşitleme şifresi en az 8 karakter olmalı');return false}if(tk!==c.ghToken)setCfg({gistId:''});setCfg({ghToken:tk,syncPass:pw});return true};
   const finish=r=>{if(r==='pulled'){gs.textContent='Diğer cihazdaki veriler alındı, yenileniyor…';setTimeout(()=>location.reload(),800)}
-    else if(r==='pushed')gs.textContent='Bu cihazdaki veriler gönderildi. Son eşitleme: '+stamp();
-    else if(r==='same')gs.textContent='Zaten eşit. Son eşitleme: '+stamp();
-    else{gs.textContent='Hem bu cihazda hem diğerinde değişiklik var. Hangisi kalsın?';gb.replaceChildren(h('button',{class:'btn',type:'button',onclick:()=>go(()=>run('local'))},'Bu cihazdakini gönder'),h('button',{class:'btn ghost',type:'button',onclick:()=>go(()=>run('remote'))},'Diğerini al'))}};
+    else if(r==='pushed'||r==='same'){gs.textContent='Eşitlendi.';render()}
+    else{gs.textContent='Hem bu cihazda hem diğerinde değişiklik var. Hangisi kalsın?';gb.replaceChildren(dbtn('upload','Bu cihazdakini gönder',()=>go(()=>run('local'))),dbtn('download','Diğerini al',()=>go(()=>run('remote'))))}};
   const go=async fn=>{gs.textContent='Çalışıyor…';try{finish(await fn())}catch(e){gs.textContent='Olmadı: '+(e&&e.message||'bilinmeyen hata')}};
-  const showQR=()=>{let url;try{url=FK.connectUrl()}catch(e){say(e.message);return}
+  const showQR=()=>{if(!saveG())return;let url;try{url=FK.connectUrl()}catch(e){say(e.message);return}
     const ov=h('div',{style:'position:fixed;inset:0;background:rgba(0,10,16,.85);z-index:200;display:grid;place-items:center;padding:20px',onclick:ev=>{if(ev.target===ov)ov.remove()}});
     const cv=FK.qrCanvas(url,5);cv.style.cssText='max-width:min(86vw,420px);height:auto;border-radius:12px';
-    ov.append(h('div',{class:'card',style:'max-width:460px;text-align:center'},h('h3',{class:'ttl',style:'justify-content:center'},'Telefonu bağla'),cv,
-      hint('Telefonun kamerasıyla okut, açılan sayfayı Chrome menüsünden "Uygulamayı yükle" ile ana ekrana ekle. Bu kare GitHub anahtarını ve şifreni içerir, kimseye gösterme.','margin:10px 0'),
-      h('button',{class:'btn',type:'button',onclick:()=>ov.remove()},'Kapat')));document.body.append(ov)};
-  const pubInfo=hint(c.lastPublish?'Telefon sürümü en son yayınlandı: '+fmtT(c.lastPublish):'','margin-top:8px;min-height:18px');
-  if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)&&/^https?:$/.test(location.protocol)){fetch('surum.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.at)pubInfo.textContent='Bu sürüm yayınlandı: '+fmtT(j.at)}).catch(()=>{})}
-  const pubBtn=h('button',{class:'btn ghost',type:'button'},'Telefon sürümünü yayınla');
-  pubBtn.onclick=async()=>{if(!saveG())return;pubBtn.disabled=true;try{const r=await FK.publish((d,t,f)=>{gs.textContent=`Yükleniyor… ${d}/${t}`+(d<t?' (son: '+f+')':'')});pubInfo.textContent='Telefon sürümü en son yayınlandı: '+fmtT(Date.now());gs.textContent=`Yayında: ${r.url}`+(r.uploaded?` (${r.uploaded} dosya güncellendi)`:' (değişiklik yok)')+'. Sayfanın açılması birkaç dakika sürebilir.'}catch(e){gs.textContent='Olmadı: '+(e&&e.message||'bilinmeyen hata')}pubBtn.disabled=false};
-  gb.append(h('button',{class:'btn',type:'button',onclick:()=>{if(saveG())go(()=>FK.connect())}},'Bağlan ve eşitle'),
-    h('button',{class:'btn ghost',type:'button',onclick:()=>{if(saveG())go(()=>run())}},'Şimdi eşitle'),pubBtn,
-    h('button',{class:'btn ghost',type:'button',onclick:showQR},'Telefonu bağla (QR)'),
-    h('button',{class:'btn ghost',type:'button',onclick:()=>{setCfg({ghToken:'',syncPass:'',gistId:''});say('Bu cihazda eşitleme kapatıldı');render()}},'Bu cihazda kapat'));
-  const syncCard=h('div',{class:'card'},h('h3',{class:'ttl'},h('span',null,ico('m_boy')),'Telefon ↔ bilgisayar eşitleme'),
-    hint('Ölçümlerin, öğünlerin, menülerin ve ayarların GitHub hesabındaki gizli bir dosya üzerinden tüm cihazlarında aynı kalır. Veri gönderilmeden önce eşitleme şifresiyle bu cihazda şifrelenir.'),
-    h('div',{class:'fgrid',style:'margin-top:12px'},h('label',{class:'f'},'GitHub anahtarı (token)',gt),h('label',{class:'f'},'Eşitleme şifresi (en az 8 karakter)',sp)),
-    gb,gs,pubInfo,
-    hint('Anahtar türü: Classic token, izinler "gist" ve "repo". Telefon sürümünü yayınlamak için "repo" gerekir. Şifreyi unutursan eşitlenen veri açılamaz, bu cihazdaki veriler yine durur.','margin-top:8px'));
-  // yedek
+    ov.append(h('div',{class:'card',style:'max-width:460px;text-align:center'},h('h3',{class:'ttl',style:'justify-content:center'},'Telefona bağla'),cv,
+      hint('Telefonunun kamerasıyla okut. Açılan sayfada tarayıcı menüsünden "Uygulamayı yükle"yi seç. Bu kod hesabına erişim bilgisi içerir, kimseyle paylaşma.','margin:10px 0'),dbtn('x','Kapat',()=>ov.remove())));document.body.append(ov)};
+  const pubBtn=dbtn('phone','Telefon sürümünü yayınla',null);
+  pubBtn.onclick=async()=>{if(!saveG())return;pubBtn.disabled=true;try{await FK.publish((d,tt)=>{gs.textContent=`Yayınlanıyor… ${d}/${tt}`});gs.textContent='';pubInfo.textContent='Telefon sürümü en son yayınlandı: '+fmtT(Date.now())}catch(e){gs.textContent='Olmadı: '+(e&&e.message||'bilinmeyen hata')}pubBtn.disabled=false};
+  gb.append(dbtn('link','Bağlan ve eşitle',()=>{if(saveG())go(()=>FK.connect())},'pri'),dbtn('refresh','Şimdi eşitle',()=>{if(saveG())go(()=>run())}),pubBtn,dbtn('qr','Telefona bağla (QR)',showQR),
+    dbtn('x','Bu cihazda kapat',()=>{setCfg({ghToken:'',syncPass:'',gistId:''});say('Bu cihazda eşitleme kapatıldı');render()}));
+  const syncCard=h('div',{class:'card'},head('devices','Telefon + bilgisayar eşitleme','Ölçümlerin, öğünlerin, menülerin ve ayarların tüm cihazlarında aynı kalsın.'),
+    h('div',{class:'fgrid',style:'grid-template-columns:repeat(auto-fit,minmax(240px,1fr))'},gtf.node,spf.node),gb,gs,pubInfo);
+  /* yedek */
   const exp=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('dp:'))o[k]=localStorage.getItem(k)}
     const b=new Blob([JSON.stringify({app:'formda-kal',date:new Date().toISOString(),data:o})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='formda-kal-yedek-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);say('Yedek indirildi')};
   const imp=h('input',{type:'file',accept:'application/json,.json',hidden:true,onchange:async ev=>{const f=ev.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(j.app!=='formda-kal'||!j.data)throw 0;for(const k of Object.keys(j.data))if(k.startsWith('dp:'))localStorage.setItem(k,j.data[k]);say('Yedek yüklendi, yenileniyor');setTimeout(()=>location.reload(),900)}catch(e){say('Geçerli bir yedek dosyası değil')}}});
-  const bkCard=h('div',{class:'card'},h('h3',{class:'ttl'},h('span',null,ico('m_layers')),'Yedekle / Geri yükle'),
-    hint('Bütün ölçümler, öğünler, menüler ve ayarlar tek dosyaya kaydedilir. Başka bir kopyaya ya da bilgisayara taşımak için kullan.'),
-    row(h('button',{class:'btn ghost',type:'button',onclick:exp},'Yedekle'),h('button',{class:'btn ghost',type:'button',onclick:()=>imp.click()},'Geri yükle'),imp));
-  return [h('div',{class:'grid2'},balCard,claudeCard),usCard,syncCard,bkCard];
+  const bkCard=h('div',{class:'card'},head('layers','Yedekle / Geri yükle','Tüm ölçümlerini, öğünlerini, menülerini ve ayarlarını dosyaya kaydet veya geri yükle.'),
+    h('div',{class:'drow'},dbtn('download','Yedekle',exp,'pri'),dbtn('upload','Geri yükle',()=>imp.click()),imp));
+  return [h('div',{class:'dash'},top,prof,h('div',{class:'drow2'},balCard,claudeCard),usCard,syncCard,bkCard)];
 };
 })();
 
@@ -768,7 +829,7 @@ FK.settings=function(){
  .main>.col .stat .ic{width:44px!important;height:44px!important;padding:8px!important;box-sizing:border-box!important;display:inline-flex!important;align-items:center;justify-content:center}
  .main>.col .stat .ic svg{width:100%!important;height:100%!important;flex:none!important;display:block}
 }
-</style><script>window.__FILES=["icon-maskable-512.png", "icon-192.png", "manifest.webmanifest", "icon-512.png", "body/b82.webp", "body/z82.webp", "body/n86.webp", "body/z84.webp", "body/scene.webp", "body/b80.webp", "body/z88.webp", "body/n90.webp", "body/z90.webp", "body/z86.webp", "body/b84.webp", "body/logo.webp", "body/b90.webp", "body/b86.webp", "body/n80.webp", "body/b88.webp", "body/n88.webp", "body/z80.webp", "body/n82.webp", "body/n84.webp", "body/ic/baldirN.webp", "body/ic/layers.webp", "body/ic/carb.webp", "body/ic/trend.webp", "body/ic/doc.webp", "body/ic/sugar.webp", "body/ic/scale.webp", "body/ic/arm.webp", "body/ic/bmr.webp", "body/ic/bowl.webp", "body/ic/bowlplus.webp", "body/ic/chest.webp", "body/ic/boy.webp", "body/ic/targetN.webp", "body/ic/bars.webp", "body/ic/cal2.webp", "body/ic/kas.webp", "body/ic/edit.webp", "body/ic/forkP.webp", "body/ic/hip.webp", "body/ic/flameO.webp", "body/ic/dumbN.webp", "body/ic/forkK.webp", "body/ic/target.webp", "body/ic/dropW.webp", "body/ic/dumb.webp", "body/ic/clip.webp", "body/ic/calmeal.webp", "body/ic/leg.webp", "body/ic/kgw.webp", "body/ic/omuzN.webp", "body/ic/info.webp", "body/ic/waist.webp", "body/ic/boyunN.webp", "body/ic/calchk.webp", "body/ic/dropY.webp", "body/ic/trendpm.webp", "body/ic/plus.webp", "body/ic/kasw.webp", "body/ic/cal.webp", "body/ic/fatdef.webp", "body/ic/leaf.webp", "body/ic/home.webp", "body/ic/flameN.webp", "body/ic/fork.webp", "body/ic/glassplus.webp", "body/ic/pct.webp", "body/ic/yag.webp", "body/ic/gear.webp", "index.html", "sw.js"];</script></head>
+</style><script>window.__SIC=["s_cloudok", "s_flame", "s_bot", "s_appdata", "s_chart", "s_user", "s_layers", "s_cloud", "s_install", "s_camera", "s_devices"];</script><script>window.__FILES=["icon-maskable-512.png", "icon-192.png", "manifest.webmanifest", "icon-512.png", "body/b82.webp", "body/z82.webp", "body/n86.webp", "body/z84.webp", "body/scene.webp", "body/b80.webp", "body/z88.webp", "body/n90.webp", "body/z90.webp", "body/z86.webp", "body/b84.webp", "body/logo.webp", "body/b90.webp", "body/b86.webp", "body/n80.webp", "body/b88.webp", "body/n88.webp", "body/z80.webp", "body/n82.webp", "body/n84.webp", "body/ic/s_cloudok.webp", "body/ic/baldirN.webp", "body/ic/layers.webp", "body/ic/carb.webp", "body/ic/s_flame.webp", "body/ic/trend.webp", "body/ic/doc.webp", "body/ic/sugar.webp", "body/ic/scale.webp", "body/ic/s_bot.webp", "body/ic/arm.webp", "body/ic/bmr.webp", "body/ic/bowl.webp", "body/ic/bowlplus.webp", "body/ic/s_appdata.webp", "body/ic/chest.webp", "body/ic/boy.webp", "body/ic/targetN.webp", "body/ic/bars.webp", "body/ic/cal2.webp", "body/ic/kas.webp", "body/ic/s_chart.webp", "body/ic/edit.webp", "body/ic/forkP.webp", "body/ic/hip.webp", "body/ic/flameO.webp", "body/ic/s_user.webp", "body/ic/dumbN.webp", "body/ic/forkK.webp", "body/ic/target.webp", "body/ic/dropW.webp", "body/ic/dumb.webp", "body/ic/clip.webp", "body/ic/calmeal.webp", "body/ic/leg.webp", "body/ic/kgw.webp", "body/ic/omuzN.webp", "body/ic/info.webp", "body/ic/waist.webp", "body/ic/boyunN.webp", "body/ic/calchk.webp", "body/ic/s_layers.webp", "body/ic/s_cloud.webp", "body/ic/dropY.webp", "body/ic/trendpm.webp", "body/ic/plus.webp", "body/ic/s_install.webp", "body/ic/kasw.webp", "body/ic/cal.webp", "body/ic/fatdef.webp", "body/ic/leaf.webp", "body/ic/s_camera.webp", "body/ic/home.webp", "body/ic/flameN.webp", "body/ic/fork.webp", "body/ic/s_devices.webp", "body/ic/glassplus.webp", "body/ic/pct.webp", "body/ic/yag.webp", "body/ic/gear.webp", "index.html", "sw.js"];</script></head>
 <body>
 <div class="app">
   <header class="top">
@@ -2106,7 +2167,7 @@ function viewAyar(){
   const inst=h('div',{class:'card'},h('h3',null,'Uygulama ve veri'),
     h('div',{class:'hint'},store.mode==='cloud'?'Verilerin hesabına bağlı olarak saklanıyor, başka cihazdan açınca da gelir.':store.mode==='local'?'Veriler yalnızca bu tarayıcıda duruyor.':'Veriler kaydedilemiyor, sayfayı kapatınca kaybolur.'),
     h('div',{style:'margin-top:10px'},h('button',{class:'btn',id:'btnInstall2',hidden:true},'Bilgisayara uygulama olarak kur')));
-  $('#view').append(h('div',{style:'display:flex;flex-direction:column;gap:16px'},prof,...FK.settings(),inst));
+  $('#view').append(h('div',{style:'display:flex;flex-direction:column;gap:16px'},...FK.settings()));
   wireInstall();
 }
 function shrink(file){
