@@ -619,6 +619,8 @@ FK.publish=async function(progress){
   await Promise.all([work(),work()]);
   const pg=await gh(`/repos/${login}/${repo}/pages`,{method:'POST',body:JSON.stringify({source:{branch:'main',path:'/'}})});
   if(!pg.ok&&pg.status!==409){let m='';try{m=(await pg.json()).message}catch(e){}throw {code:'pages',message:'Dosyalar yüklendi ama GitHub Pages açılamadı ('+pg.status+(m?': '+m:'')+'). github.com/'+login+'/'+repo+' > Settings > Pages bölümünden Branch: main, Folder: / seçip Save de.'}}
+  {const at=Date.now();const body={message:'Surum '+new Date(at).toISOString(),content:btoa(JSON.stringify({at})),branch:'main'};if(ex['surum.json'])body.sha=ex['surum.json'];
+   const sr=await gh(`/repos/${login}/${repo}/contents/surum.json`,{method:'PUT',body:JSON.stringify(body)});if(!sr.ok&&sr.status!==409&&sr.status!==422)throw ghErr(sr,'surum.json yüklenemedi');setCfg({lastPublish:at})}
   const url=`https://${login}.github.io/${repo}/`;setCfg({ghUser:login,pagesUrl:url});return {url,uploaded:up,total:files.length}};
 /* ---------- bağlantı (QR) ---------- */
 const b64u=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -631,6 +633,7 @@ window.addEventListener('load',()=>{setTimeout(async()=>{if(!hasCreds()||!naviga
 /* ---------- kullanım ---------- */
 const usage=()=>{try{return JSON.parse(localStorage.getItem('dp_usage')||'{}')}catch(e){return {}}};
 const money=v=>'$'+(Math.round(v*100)/100).toFixed(2).replace('.',',');
+const fmtT=ms=>new Date(ms).toLocaleString('tr-TR',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const num0=v=>String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 /* ---------- ayar kartları ---------- */
 FK.settings=function(){
@@ -683,8 +686,10 @@ FK.settings=function(){
     ov.append(h('div',{class:'card',style:'max-width:460px;text-align:center'},h('h3',{class:'ttl',style:'justify-content:center'},'Telefonu bağla'),cv,
       hint('Telefonun kamerasıyla okut, açılan sayfayı Chrome menüsünden "Uygulamayı yükle" ile ana ekrana ekle. Bu kare GitHub anahtarını ve şifreni içerir, kimseye gösterme.','margin:10px 0'),
       h('button',{class:'btn',type:'button',onclick:()=>ov.remove()},'Kapat')));document.body.append(ov)};
+  const pubInfo=hint(c.lastPublish?'Telefon sürümü en son yayınlandı: '+fmtT(c.lastPublish):'','margin-top:8px;min-height:18px');
+  if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)&&/^https?:$/.test(location.protocol)){fetch('surum.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.at)pubInfo.textContent='Bu sürüm yayınlandı: '+fmtT(j.at)}).catch(()=>{})}
   const pubBtn=h('button',{class:'btn ghost',type:'button'},'Telefon sürümünü yayınla');
-  pubBtn.onclick=async()=>{if(!saveG())return;pubBtn.disabled=true;try{const r=await FK.publish((d,t,f)=>{gs.textContent=`Yükleniyor… ${d}/${t}`+(d<t?' (son: '+f+')':'')});gs.textContent=`Yayında: ${r.url}`+(r.uploaded?` (${r.uploaded} dosya güncellendi)`:' (değişiklik yok)')+'. Sayfanın açılması birkaç dakika sürebilir.'}catch(e){gs.textContent='Olmadı: '+(e&&e.message||'bilinmeyen hata')}pubBtn.disabled=false};
+  pubBtn.onclick=async()=>{if(!saveG())return;pubBtn.disabled=true;try{const r=await FK.publish((d,t,f)=>{gs.textContent=`Yükleniyor… ${d}/${t}`+(d<t?' (son: '+f+')':'')});pubInfo.textContent='Telefon sürümü en son yayınlandı: '+fmtT(Date.now());gs.textContent=`Yayında: ${r.url}`+(r.uploaded?` (${r.uploaded} dosya güncellendi)`:' (değişiklik yok)')+'. Sayfanın açılması birkaç dakika sürebilir.'}catch(e){gs.textContent='Olmadı: '+(e&&e.message||'bilinmeyen hata')}pubBtn.disabled=false};
   gb.append(h('button',{class:'btn',type:'button',onclick:()=>{if(saveG())go(()=>FK.connect())}},'Bağlan ve eşitle'),
     h('button',{class:'btn ghost',type:'button',onclick:()=>{if(saveG())go(()=>run())}},'Şimdi eşitle'),pubBtn,
     h('button',{class:'btn ghost',type:'button',onclick:showQR},'Telefonu bağla (QR)'),
@@ -692,7 +697,7 @@ FK.settings=function(){
   const syncCard=h('div',{class:'card'},h('h3',{class:'ttl'},h('span',null,ico('m_boy')),'Telefon ↔ bilgisayar eşitleme'),
     hint('Ölçümlerin, öğünlerin, menülerin ve ayarların GitHub hesabındaki gizli bir dosya üzerinden tüm cihazlarında aynı kalır. Veri gönderilmeden önce eşitleme şifresiyle bu cihazda şifrelenir.'),
     h('div',{class:'fgrid',style:'margin-top:12px'},h('label',{class:'f'},'GitHub anahtarı (token)',gt),h('label',{class:'f'},'Eşitleme şifresi (en az 8 karakter)',sp)),
-    gb,gs,
+    gb,gs,pubInfo,
     hint('Anahtar türü: Classic token, izinler "gist" ve "repo". Telefon sürümünü yayınlamak için "repo" gerekir. Şifreyi unutursan eşitlenen veri açılamaz, bu cihazdaki veriler yine durur.','margin-top:8px'));
   // yedek
   const exp=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('dp:'))o[k]=localStorage.getItem(k)}
@@ -763,7 +768,7 @@ FK.settings=function(){
  .main>.col .stat .ic{width:44px!important;height:44px!important;padding:8px!important;box-sizing:border-box!important;display:inline-flex!important;align-items:center;justify-content:center}
  .main>.col .stat .ic svg{width:100%!important;height:100%!important;flex:none!important;display:block}
 }
-</style><script>window.__FILES=["icon-192.png", "manifest.webmanifest", "icon-512.png", "body/b82.webp", "body/z82.webp", "body/n86.webp", "body/z84.webp", "body/scene.webp", "body/b80.webp", "body/z88.webp", "body/n90.webp", "body/z90.webp", "body/z86.webp", "body/b84.webp", "body/logo.webp", "body/b90.webp", "body/b86.webp", "body/n80.webp", "body/b88.webp", "body/n88.webp", "body/z80.webp", "body/n82.webp", "body/n84.webp", "body/ic/baldirN.webp", "body/ic/layers.webp", "body/ic/carb.webp", "body/ic/trend.webp", "body/ic/doc.webp", "body/ic/sugar.webp", "body/ic/scale.webp", "body/ic/arm.webp", "body/ic/bmr.webp", "body/ic/bowl.webp", "body/ic/bowlplus.webp", "body/ic/chest.webp", "body/ic/boy.webp", "body/ic/targetN.webp", "body/ic/bars.webp", "body/ic/cal2.webp", "body/ic/kas.webp", "body/ic/edit.webp", "body/ic/forkP.webp", "body/ic/hip.webp", "body/ic/flameO.webp", "body/ic/dumbN.webp", "body/ic/forkK.webp", "body/ic/target.webp", "body/ic/dropW.webp", "body/ic/dumb.webp", "body/ic/clip.webp", "body/ic/calmeal.webp", "body/ic/leg.webp", "body/ic/kgw.webp", "body/ic/omuzN.webp", "body/ic/info.webp", "body/ic/waist.webp", "body/ic/boyunN.webp", "body/ic/calchk.webp", "body/ic/dropY.webp", "body/ic/trendpm.webp", "body/ic/plus.webp", "body/ic/kasw.webp", "body/ic/cal.webp", "body/ic/fatdef.webp", "body/ic/leaf.webp", "body/ic/home.webp", "body/ic/flameN.webp", "body/ic/fork.webp", "body/ic/glassplus.webp", "body/ic/pct.webp", "body/ic/yag.webp", "body/ic/gear.webp", "index.html", "sw.js"];</script></head>
+</style><script>window.__FILES=["icon-maskable-512.png", "icon-192.png", "manifest.webmanifest", "icon-512.png", "body/b82.webp", "body/z82.webp", "body/n86.webp", "body/z84.webp", "body/scene.webp", "body/b80.webp", "body/z88.webp", "body/n90.webp", "body/z90.webp", "body/z86.webp", "body/b84.webp", "body/logo.webp", "body/b90.webp", "body/b86.webp", "body/n80.webp", "body/b88.webp", "body/n88.webp", "body/z80.webp", "body/n82.webp", "body/n84.webp", "body/ic/baldirN.webp", "body/ic/layers.webp", "body/ic/carb.webp", "body/ic/trend.webp", "body/ic/doc.webp", "body/ic/sugar.webp", "body/ic/scale.webp", "body/ic/arm.webp", "body/ic/bmr.webp", "body/ic/bowl.webp", "body/ic/bowlplus.webp", "body/ic/chest.webp", "body/ic/boy.webp", "body/ic/targetN.webp", "body/ic/bars.webp", "body/ic/cal2.webp", "body/ic/kas.webp", "body/ic/edit.webp", "body/ic/forkP.webp", "body/ic/hip.webp", "body/ic/flameO.webp", "body/ic/dumbN.webp", "body/ic/forkK.webp", "body/ic/target.webp", "body/ic/dropW.webp", "body/ic/dumb.webp", "body/ic/clip.webp", "body/ic/calmeal.webp", "body/ic/leg.webp", "body/ic/kgw.webp", "body/ic/omuzN.webp", "body/ic/info.webp", "body/ic/waist.webp", "body/ic/boyunN.webp", "body/ic/calchk.webp", "body/ic/dropY.webp", "body/ic/trendpm.webp", "body/ic/plus.webp", "body/ic/kasw.webp", "body/ic/cal.webp", "body/ic/fatdef.webp", "body/ic/leaf.webp", "body/ic/home.webp", "body/ic/flameN.webp", "body/ic/fork.webp", "body/ic/glassplus.webp", "body/ic/pct.webp", "body/ic/yag.webp", "body/ic/gear.webp", "index.html", "sw.js"];</script></head>
 <body>
 <div class="app">
   <header class="top">
