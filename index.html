@@ -725,6 +725,20 @@ FK.settings=function(){
  .navbtn{padding:6px 0 5px!important;font-size:11.5px!important;white-space:nowrap;gap:2px!important;min-width:0}
  .navbtn svg{width:25px!important;height:25px!important}
  #view{padding-bottom:92px!important}
+ .main{display:flex!important;flex-direction:column;gap:12px}
+ .main>.center{order:-1;width:100%}
+ .main>.center{order:-1;width:100%}
+ .main>.col{display:flex!important;flex-direction:column;gap:10px;width:100%}
+ .main>.col:first-child .panelbox{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+ .main>.col:first-child .panelbox>*{min-width:0;margin:0!important}
+ .main>.col:first-child .panelbox:not(.hedefbox)>*:nth-child(3),.main>.col:first-child .panelbox:not(.hedefbox)>*:nth-child(6){grid-column:1/-1}
+ .main>.col:first-child .card{padding:9px 10px!important}
+ .main>.col:first-child .stat{gap:8px!important}
+ .main>.col:first-child .val{font-size:21px!important;line-height:1.1}
+ .main>.col:first-child .lbl{font-size:11px!important}
+ .main>.col:first-child .lbl .hgsub{display:none}
+ .main>.col:first-child .edbtn{transform:scale(.8);margin:-4px -4px 0 0}
+ .stageBox{--H:min(58vh,520px)!important}
  .card{padding:14px!important}
  .tiles,.tiles.t4,.tiles.t5{grid-template-columns:1fr!important}
  .tile .v{font-size:25px!important}
