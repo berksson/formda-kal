@@ -888,17 +888,18 @@ FK.connect=async()=>{const r=await gh('/user');if(!r.ok)throw ghErr(r,'Anahtar d
 /* ---------- telefon sürümünü yayınla ---------- */
 async function gitSha(buf){const pre=enc.encode('blob '+buf.byteLength+'\0'),all=new Uint8Array(pre.length+buf.byteLength);all.set(pre,0);all.set(new Uint8Array(buf),pre.length);const h=new Uint8Array(await crypto.subtle.digest('SHA-1',all));return Array.from(h).map(x=>x.toString(16).padStart(2,'0')).join('')}
 FK.publish=async function(progress){
-  const files=window.__FILES||[];if(!files.length)throw {code:'x',message:'Dosya listesi yok'};
+  let files=window.__FILES||[];if(!files.length)throw {code:'x',message:'Dosya listesi yok'};
   const ur=await gh('/user');if(!ur.ok)throw ghErr(ur,'Anahtar doğrulanamadı');const login=(await ur.json()).login,repo='formda-kal';
   let r=await gh(`/repos/${login}/${repo}`);
   if(r.status===404){r=await gh('/user/repos',{method:'POST',body:JSON.stringify({name:repo,description:'Formda Kal',private:false,auto_init:true})});if(!r.ok)throw {code:'scope',message:'Depo oluşturulamadı ('+r.status+'). Anahtarda "repo" izni olmalı.'}}
   const ex={};r=await gh(`/repos/${login}/${repo}/git/trees/main?recursive=1`);if(r.ok){const j=await r.json();(j.tree||[]).forEach(t=>{if(t.type==='blob')ex[t.path]=t.sha})}
+   files=files.filter(f=>f==='index.html'||f==='sw.js'||ex[f]===undefined);if(!files.length)files=['index.html'];
   let done=0,up=0;const q=files.slice();
-  const work=async()=>{while(q.length){const f=q.shift();let buf;
+  const work=async()=>{while(q.length){const f=q.shift();let buf;progress&&progress(done,files.length,f);
     try{const res=await fetch(f,{cache:'no-store'});if(!res.ok)throw 0;buf=await res.arrayBuffer()}catch(e){throw {code:'local',message:'Dosyalar okunamadı. Bu işlemi masaüstü programdan ya da yayınlanmış sayfadan yap (dosyaya çift tıklayarak açılan sürümde tarayıcı buna izin vermez).'}}
     const sha=await gitSha(buf);if(ex[f]!==sha){const body={message:'Formda Kal '+new Date().toISOString().slice(0,10),content:b64e(new Uint8Array(buf)),branch:'main'};if(ex[f])body.sha=ex[f];
       let pr,tries=0;
-      for(;;){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),60000);
+      for(;;){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),45000);
         try{pr=await gh(`/repos/${login}/${repo}/contents/${f.split('/').map(encodeURIComponent).join('/')}`,{method:'PUT',body:JSON.stringify(body),signal:ac.signal});clearTimeout(to)}catch(e){clearTimeout(to);pr=null;if(e&&e.code==='bad_token')throw e}
         if(pr&&pr.ok)break;
         if(pr&&pr.status===409||pr&&pr.status===422){const g=await gh(`/repos/${login}/${repo}/contents/${f.split('/').map(encodeURIComponent).join('/')}?ref=main`);if(g.ok){const gj=await g.json();if(gj.sha===sha)break;body.sha=gj.sha}}
@@ -906,7 +907,7 @@ FK.publish=async function(progress){
         await new Promise(r=>setTimeout(r,1500*tries))}
       up++}
     done++;progress&&progress(done,files.length,f)}};
-  await Promise.all([work(),work()]);
+  await work();
   const pg=await gh(`/repos/${login}/${repo}/pages`,{method:'POST',body:JSON.stringify({source:{branch:'main',path:'/'}})});
   if(!pg.ok&&pg.status!==409){let m='';try{m=(await pg.json()).message}catch(e){}throw {code:'pages',message:'Dosyalar yüklendi ama GitHub Pages açılamadı ('+pg.status+(m?': '+m:'')+'). github.com/'+login+'/'+repo+' > Settings > Pages bölümünden Branch: main, Folder: / seçip Save de.'}}
   {const at=Date.now();const body={message:'Surum '+new Date(at).toISOString(),content:btoa(JSON.stringify({at})),branch:'main'};if(ex['surum.json'])body.sha=ex['surum.json'];
@@ -1114,7 +1115,7 @@ FK.settings=function(){
     ov.append(h('div',{class:'card',style:'max-width:460px;text-align:center'},h('h3',{class:'ttl',style:'justify-content:center'},'Telefona bağla'),cv,
       hint('Telefonunun kamerasıyla okut. Açılan sayfada tarayıcı menüsünden "Uygulamayı yükle"yi seç. Bu kod hesabına erişim bilgisi içerir, kimseyle paylaşma.','margin:10px 0'),dbtn('x','Kapat',()=>ov.remove())));document.body.append(ov)};
   const pubBtn=dbtn('phone','Telefon sürümünü yayınla',null);
-  pubBtn.onclick=async()=>{if(!saveG())return;pubBtn.disabled=true;try{await FK.publish((d,tt)=>{gs.textContent=`Yayınlanıyor… ${d}/${tt}`});gs.textContent='';pubInfo.textContent='Telefon sürümü en son yayınlandı: '+fmtT(Date.now())}catch(e){gs.textContent='Olmadı: '+(e&&e.message||'bilinmeyen hata')}pubBtn.disabled=false};
+  pubBtn.onclick=async()=>{if(!saveG())return;pubBtn.disabled=true;try{await FK.publish((d,tt,f)=>{gs.textContent=`Yayınlanıyor… ${d}/${tt}`+(f?' • '+f:'')});gs.textContent='';pubInfo.textContent='Telefon sürümü en son yayınlandı: '+fmtT(Date.now())}catch(e){gs.textContent='Olmadı: '+(e&&e.message||'bilinmeyen hata')}pubBtn.disabled=false};
   gb.append(dbtn('link','Bağlan ve eşitle',()=>{if(saveG())go(()=>FK.connect())},'pri'),dbtn('refresh','Şimdi eşitle',()=>{if(saveG())go(()=>run())}),pubBtn,dbtn('qr','Telefona bağla (QR)',showQR),
     dbtn('x','Bu cihazda kapat',()=>{setCfg({ghToken:'',syncPass:'',gistId:''});say('Bu cihazda eşitleme kapatıldı');render()}));
   const syncCard=h('div',{class:'card'},head('p_sync','Telefon + Bilgisayar Eşitleme','Ölçümlerin, öğünlerin, menülerin ve ayarların tüm cihazlarında aynı kalsın.'),
