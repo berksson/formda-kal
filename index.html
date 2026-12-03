@@ -896,7 +896,7 @@ FK.publish=async function(progress){
    files=files.filter(f=>f==='index.html'||f==='sw.js'||ex[f]===undefined);if(!files.length)files=['index.html'];
   let done=0,up=0;const q=files.slice();
   const work=async()=>{while(q.length){const f=q.shift();let buf;progress&&progress(done,files.length,f);
-    try{const res=await fetch(f,{cache:'no-store'});if(!res.ok)throw 0;buf=await res.arrayBuffer()}catch(e){throw {code:'local',message:'Dosyalar okunamadı. Bu işlemi masaüstü programdan ya da yayınlanmış sayfadan yap (dosyaya çift tıklayarak açılan sürümde tarayıcı buna izin vermez).'}}
+    try{const res=await fetch(f,{cache:'no-store'});if(!res.ok)throw 0;buf=await res.arrayBuffer()}catch(e){if(location.protocol==='file:'||f==='index.html')throw {code:'local',message:(location.protocol==='file:'?'Dosyalar okunamadı. Bu işlemi masaüstü programdan ya da yayınlanmış sayfadan yap (dosyaya çift tıklayarak açılan sürümde tarayıcı buna izin vermez).':'index.html okunamadı, FormdaKal.exe ile açtığından emin ol.')};done++;continue}
     const sha=await gitSha(buf);if(ex[f]!==sha){const body={message:'Formda Kal '+new Date().toISOString().slice(0,10),content:b64e(new Uint8Array(buf)),branch:'main'};if(ex[f])body.sha=ex[f];
       let pr,tries=0;
       for(;;){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),45000);
